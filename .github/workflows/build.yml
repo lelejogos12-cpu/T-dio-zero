@@ -1,0 +1,188 @@
+name: TEDIO ZERO APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Gerar projeto
+        run: |
+          mkdir -p app/src/main/java/com/tedio/zero app/src/main/assets app/src/main/res/drawable
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.tedio.zero'
+            compileSdk 34
+            defaultConfig { applicationId 'com.tedio.zero'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.VIBRATE"/>
+            <application android:label="TÉDIO ZERO" android:icon="@drawable/ic" android:theme="@android:style/Theme.Black.NoTitleBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/res/drawable/ic.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="12" android:viewportHeight="12">
+            <path android:fillColor="#080811" android:pathData="M0,0h12v12h-12z"/>
+            <path android:fillColor="#00F5FF" android:pathData="M2,4h8v4h-2v-1h-4v1h-2z"/>
+            <path android:fillColor="#FF36AB" android:pathData="M3,5h2v1h-2zM8,5h1v1h-1z"/>
+          </vector>
+          EOF
+          cat > app/src/main/java/com/tedio/zero/MainActivity.java <<'EOF'
+          package com.tedio.zero;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          public class MainActivity extends Activity {
+            WebView w;
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.getSettings().setMediaPlaybackRequiresUserGesture(false);
+              w.setWebChromeClient(new WebChromeClient());
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+            protected void onPause() { super.onPause(); w.evaluateJavascript("hide(true)", null); w.onPause(); }
+            protected void onResume() { super.onResume(); w.onResume(); w.evaluateJavascript("window.hide&&hide(false)", null); }
+            public void onBackPressed() { w.evaluateJavascript("back()", v -> { if (!"true".equals(v)) finish(); }); }
+          }
+          EOF
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+          <style>
+          :root{--a:#00F5FF}*{box-sizing:border-box;font-family:monospace}
+          body{margin:0;background:#080811;color:#fff;text-align:center;padding:8px 10px 80px}
+          body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(#fff6 1px,transparent 2px) 0 0/47px 53px,radial-gradient(#FF36AB55 2px,transparent 3px) 9px 9px/97px 89px;animation:s 20s linear infinite}
+          body:after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,#0003 3px 4px)}
+          @keyframes s{to{background-position:0 530px,9px 899px}}@keyframes p{50%{transform:scale(1.05)}}
+          .still,.still *,.still:before{animation:none!important;transition:none!important}
+          h1{color:#FFE45E;text-shadow:3px 3px #FF36AB,0 0 18px #A855F7;margin:8px;font-size:34px}h2{color:var(--a)}
+          button,input{background:#15102b;color:#fff;border:2px solid var(--a);border-radius:8px;padding:12px;margin:4px;font-size:16px;box-shadow:0 4px #A855F7,0 0 10px var(--a)}
+          button:active{transform:translateY(4px);box-shadow:none}
+          .big{width:100%;font-size:24px;background:#FF36AB;animation:p 1s infinite}
+          .g{display:grid;grid-template-columns:1fr 1fr}.g3{display:grid;grid-template-columns:repeat(3,1fr)}.g4{display:grid;grid-template-columns:repeat(4,1fr)}
+          nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#080811;z-index:2}nav button{flex:1;font-size:11px;padding:8px 0;margin:2px}
+          canvas{border:2px solid var(--a);max-width:100%;touch-action:none}
+          #w{width:220px;height:220px;border-radius:50%;margin:12px auto;background:conic-gradient(#A855F7 0 51deg,#00F5FF 0 103deg,#FF36AB 0 154deg,#FFE45E 0 206deg,#39FF88 0 257deg,#f80 0 309deg,#36f 0);transition:transform 3s cubic-bezier(.1,.7,.1,1);box-shadow:0 0 30px var(--a)}
+          </style><body><div id="app"></div><nav id="nav"></nav><script>
+          const $=s=>document.querySelector(s),R=n=>Math.random()*n|0,P=a=>a[R(a.length)],sh=a=>[...a].sort(()=>Math.random()-.5);
+          const DEF={xp:0,co:0,rec:{},fav:[],name:'PLAYER 1',av:'👾',mus:.3,fx:.6,vib:true,anim:true,th:'#00F5FF',own:[],plays:0,day:'',today:0,hist:[]};
+          let S={...DEF};try{S={...DEF,...JSON.parse(localStorage.tz||'{}')}}catch(e){}
+          const save=()=>localStorage.tz=JSON.stringify(S),lv=()=>1+(S.xp/100|0);
+          let au=false,ac,hidden=false,scr='home',T=[],step=0,last=[];
+          function tone(f,d=.08,v=S.fx,t=0,type='square'){if(!au||hidden||!v)return;const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v*.2,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g);g.connect(ac.destination);o.start(s);o.stop(s+d)}
+          const FX={click:[600],nav:[880,990],sel:[520,780],back:[600,400,250],ok:[523,659,784],err:[200,150,90],win:[523,659,784,1047,784,1047],coin:[988,1319],start:[262,392,523,784],lvl:[392,523,659,784,1047,1319]};
+          const sfx=n=>FX[n].forEach((f,i)=>tone(f,.1,S.fx,i*.07));
+          setInterval(()=>{const m=scr=='game'?[220,330,440,330,196,294,392,294]:[131,196,262,330,175,262,349,262];tone(m[step++%8],.22,S.mus,0,'triangle')},230);
+          window.hide=h=>hidden=h;
+          document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sfx(b.dataset.s||'click');S.vib&&navigator.vibrate&&navigator.vibrate(15)},true);
+          const B=(t,c,s='click',k='')=>`<button class="${k}" data-s="${s}" onclick="${c}">${t}</button>`;
+          const later=(f,t)=>T.push(setTimeout(f,t)),every=(f,t)=>T.push(setInterval(f,t)),clear=()=>{T.forEach(clearTimeout);T=[]};
+          const show=h=>$('#app').innerHTML=h;
+          function audio(){au=!au;if(au){ac=ac||new AudioContext();ac.resume();sfx('start')}go(scr)}
+          function go(s){clear();scr=s;document.body.className=S.anim?'':'still';document.documentElement.style.setProperty('--a',S.th);save();V[s]();scrollTo(0,0)}
+          window.back=()=>{if(scr=='home')return false;sfx('back');go('home');return true};
+          const G={snake:'🐍 Snake',pong:'🏓 Pong',velha:'❌ Jogo da Velha',memo:'🧠 Memória',simon:'🚨 Simon',reflex:'⚡ Reflexos',num:'🔢 Acerte o Número',ppt:'✊ Pedra Papel Tesoura',mat:'➗ Matemática',cores:'🎨 Cores',intruso:'🔍 Intruso',seq:'📈 Sequência',quiz:'🌎 Quiz',charada:'❓ Charadas',quem:'🕵️ Personagem',batalha:'⚔️ Batalha'};
+          const list=k=>`<div class="g">${k.map(i=>B((S.fav.includes(i)?'⭐':'')+G[i],`play('${i}')`,'sel')).join('')}</div>`;
+          const head=()=>`${B(au?'🔊 ÁUDIO ON':'🔇 ATIVAR ÁUDIO','audio()')}${B('⚙️',"go('cfg')",'nav')}<div>${S.av} ${S.name} · NV ${lv()} · XP ${S.xp} · 🪙 ${S.co}</div>`;
+          const V={
+          home(){show(`${head()}<h1>TÉDIO ZERO</h1>RETRO ARCADE EDITION<p>RECORDE: ${Math.max(0,...Object.values(S.rec))}</p>${B('🕹️ ESTOU ENTEDIADO','bored()','start','big')}<h2>MISSÃO DIÁRIA</h2>Jogue 3 partidas: ${Math.min(3,S.day==new Date().toDateString()?S.today:0)}/3 (+50 🪙)<h2>JOGAR AGORA</h2>${list(sh(Object.keys(G)).slice(0,4))}${B('🎡 ROLETA DO CAOS',"go('roda')",'sel')}${B('🏆 CONQUISTAS',"go('perfil')",'nav')}`)},
+          jogos(){show(`<h2>MINI GAMES E DESAFIOS</h2>${list(Object.keys(G))}`)},
+          desc(){show(`<h2>CENTRAL DE DIVERSÃO</h2><div class="g">${Object.keys(F).map(k=>B(k,`fun('${k}')`,'sel')).join('')}</div>`)},
+          roda(){show(`<h2>ROLETA DO CAOS</h2>▼<div id="w"></div>${B('GIRAR!','spin()','start','big')}`)},
+          loja(){show(`<h2>LOJA ARCADE · 🪙 ${S.co}</h2><div class="g">${SHOP.map((x,i)=>B(`${x[0]} ${S.own.includes(i)?'USAR':x[1]+' 🪙'}`,`buy(${i})`,'sel')).join('')}</div>`)},
+          perfil(){const a=[['Primeira partida',S.plays>0],['10 partidas',S.plays>=10],['50 partidas',S.plays>=50],['Nível 5',lv()>=5],['Rico: 500 moedas',S.co>=500]];show(`<h1>${S.av}</h1><input value="${S.name}" maxlength="12" onchange="S.name=this.value.replace(/[<>&\x22]/g,'');save()"><p>NV ${lv()} · XP ${S.xp} · 🪙 ${S.co} · ${S.plays} partidas</p><h2>CONQUISTAS</h2>${a.map(x=>(x[1]?'🏆 ':'🔒 ')+x[0]).join('<br>')}<h2>RECORDES</h2>${Object.entries(S.rec).map(([k,v])=>G[k]+': '+v).join('<br>')}<h2>HISTÓRICO</h2>${S.hist.join('<br>')}`)},
+          cfg(){const r=(k,n)=>`<p>${n}<br><input type="range" min="0" max="1" step=".1" value="${S[k]}" onchange="S.${k}=+this.value;save();sfx('coin')"></p>`;show(`<h2>CONFIGURAÇÕES</h2>${r('mus','Música')}${r('fx','Efeitos')}${B('Vibração: '+(S.vib?'ON':'OFF'),"S.vib=!S.vib;go('cfg')")}${B('Animações: '+(S.anim?'ON':'OFF'),"S.anim=!S.anim;go('cfg')")}${B('Redefinir progresso','reset()','err')}`)}};
+          function reset(){if(confirm('Apagar todo o progresso?')){S={...DEF,rec:{},fav:[],own:[],hist:[]};go('home')}}
+          const SHOP=[['Tema Ciano',0,'th','#00F5FF'],['Tema Rosa',50,'th','#FF36AB'],['Tema Verde',80,'th','#39FF88'],['Tema Ouro',150,'th','#FFE45E'],['🤖',40,'av','🤖'],['👽',60,'av','👽'],['🐲',120,'av','🐲'],['👑',300,'av','👑']];
+          function buy(i){const[,p,k,v]=SHOP[i];if(!S.own.includes(i)){if(S.co<p)return sfx('err');S.co-=p;S.own.push(i);sfx('lvl')}S[k]=v;go('loja')}
+          const F={
+          'Nome engraçado':()=>P(['Capitão','Doutora','Lorde','Vovó'])+' '+P(['Pastel','Pantufa','Biscoito','Wi-Fi'])+' '+P(['Turbo','do Caos','3000','Saltitante']),
+          'História absurda':()=>P(['Um pinguim','Meu vizinho','Uma torradeira','Um astronauta'])+' '+P(['abriu uma padaria','desafiou o prefeito','aprendeu a voar','sumiu com a segunda-feira'])+' '+P(['na Lua.','usando só meias.','às 3 da manhã.','dentro da geladeira.']),
+          'Situação impossível':()=>'E se '+P(['a gravidade desligasse por 1 minuto','os gatos pudessem votar','todo mundo só falasse rimando','chovesse suco'])+'?',
+          'Isso ou aquilo':()=>P(['Voar ou ficar invisível?','Praia ou montanha?','Passado ou futuro?','Pizza ou hambúrguer para sempre?']),
+          'Quem é mais provável?':()=>'Quem do grupo é mais provável de '+P(['dormir no cinema?','virar famoso?','esquecer o próprio aniversário?','adotar dez gatos?']),
+          'Complete a frase':()=>P(['Meu superpoder inútil seria...','Se eu mandasse no mundo, o primeiro ato seria...','Ninguém acredita, mas eu...']),
+          'Verdade ou desafio':()=>P(['VERDADE: qual seu maior mico?','VERDADE: que música você finge não gostar?','DESAFIO: imite um robô por 20s.','DESAFIO: fale sem usar a letra A por 30s.']),
+          'Missão especial':()=>P(['Beba um copo de água.','Organize uma gaveta em 2 minutos.','Desenhe um monstro de olhos fechados.','Mande um elogio a alguém.']),
+          'Criatividade':()=>P(['Invente um esporte com uma colher.','Crie um slogan para uma nuvem.','Faça um poema sobre meias.']),
+          'Pergunta inesperada':()=>P(['Que cheiro tem sua infância?','Que animal seria péssimo garçom?','Qual objeto seu teria mais fofocas?'])};
+          function fun(k){scr='sub';show(`<h2>${k}</h2><h3>${F[k]()}</h3>${B('OUTRA',`fun('${k}')`,'sel')}${B('VOLTAR',"go('desc')",'back')}`)}
+          function spin(){const w=$('#w'),o=['jogo','Missão especial','quiz','charada','Pergunta inesperada','Verdade ou desafio','surpresa'],i=R(7);w.nextElementSibling.disabled=true;w.style.transform=`rotate(${1800+334-i*51.4}deg)`;for(let n=0;n<22;n++)later(()=>tone(400+n*30,.05),n*n*6);later(()=>{sfx('win');later(()=>{const x=o[i];x=='jogo'?play(P(Object.keys(G))):x=='surpresa'?bored():G[x]?play(x):fun(x)},900)},3100)}
+          function bored(){clear();scr='sub';show('<h1>⌛</h1><h2>CARREGANDO DIVERSÃO...</h2>');const all=[...Object.keys(G),...Object.keys(F)],x=P(all.filter(a=>!last.includes(a)));last=[...last,x].slice(-6);later(()=>G[x]?play(x):fun(x),900)}
+          function frame(id,h,tip){show(`<h2>${G[id]}</h2><p>${tip}</p>${h}<br>${B('⭐ FAVORITO',`fav('${id}')`,'coin')}${B('SAIR',"go('jogos')",'back')}`)}
+          function fav(i){S.fav=S.fav.includes(i)?S.fav.filter(x=>x!=i):[...S.fav,i];save()}
+          function play(id){clear();scr='game';sfx('start');id in BANK?quiz(id):J[id]()}
+          function end(id,pts,won){clear();const l=lv(),d=new Date().toDateString();if(S.day!=d){S.day=d;S.today=0}if(++S.today==3)S.co+=50;S.plays++;S.xp+=10+Math.min(pts,50);S.co+=won?20:5;const rec=pts>(S.rec[id]||0);if(rec)S.rec[id]=pts;S.hist=[G[id]+' '+pts,...S.hist].slice(0,8);save();sfx(lv()>l?'lvl':won?'win':'err');scr='sub';show(`<h1>${won?'🏆 VITÓRIA!':'GAME OVER'}</h1><h2>${pts} pontos</h2>${rec?'<p>NOVO RECORDE!</p>':''}${lv()>l?'<p>⬆️ SUBIU DE NÍVEL!</p>':''}${B('JOGAR DE NOVO',`play('${id}')`,'start')}${B('MENU',"go('home')",'back')}`)}
+          const num=(a,n)=>[a,n,n+1,n-1,n+10];
+          const BANK={
+          mat:()=>{const a=R(20)+2,b=R(12)+2;return num(a+' × '+b,a*b)},
+          seq:()=>{const a=R(20),d=R(8)+2;return num([0,1,2,3].map(i=>a+i*d).join(', ')+', ?',a+4*d)},
+          cores:()=>{const c=sh([['VERMELHO','red'],['AZUL','#38f'],['VERDE','#3f8'],['AMARELO','yellow']]);return[`Qual a COR da tinta?<h1 style="color:${c[0][1]};text-shadow:none">${c[1][0]}</h1>`,...c.map(x=>x[0])]},
+          intruso:()=>{const[a,b]=P([['😀','😃'],['🐱','🐯'],['🌕','🌖'],['🍎','🍅']]);return['Ache o diferente',b,...Array(8).fill(a)]},
+          quiz:[['Maior planeta?','Júpiter','Saturno','Marte','Netuno'],['Capital da Austrália?','Camberra','Sydney','Melbourne','Perth'],['Símbolo do ouro?','Au','Ag','Or','Fe'],['Maior oceano?','Pacífico','Atlântico','Índico','Ártico'],['Quem pintou a Mona Lisa?','Da Vinci','Picasso','Monet','Dalí'],['Lados de um hexágono?','6','5','7','8'],['Capital do Canadá?','Ottawa','Toronto','Montreal','Vancouver'],['Planeta vermelho?','Marte','Vênus','Júpiter','Mercúrio'],['Ano em que o homem pisou na Lua?','1969','1959','1972','1981']],
+          charada:[['O que quanto mais se tira, maior fica?','Buraco','Bolo','Sombra','Rio'],['Tem dentes mas não morde?','Pente','Cão','Jacaré','Garfo de gelo'],['Sobe e desce sem sair do lugar?','Escada','Avião','Balão','Elevador quebrado'],['Tem cabeça e dente, mas não é gente?','Alho','Prego','Milho','Boneco'],['Cai em pé e corre deitado?','Chuva','Gato','Bola','Vento']],
+          quem:[['Menino de uma perna só e gorro vermelho','Saci','Curupira','Boto','Cuca'],['Protetor da mata com pés virados','Curupira','Saci','Iara','Boitatá'],['Sereia dos rios amazônicos','Iara','Cuca','Caipora','Mula'],['Serpente de fogo','Boitatá','Boto','Saci','Lobisomem'],['Bruxa com cabeça de jacaré','Cuca','Iara','Caipora','Curupira']]};
+          BANK.batalha=BANK.quiz;
+          let Q;
+          function quiz(id){const s=BANK[id],boss=id=='batalha'?P([['🤖 ROBOT-404','Erro: humano detectado!',.5],['👽 ALIEN-9000','Na minha galáxia isso é fácil.',.7],['🤪 NPC MALUCO','Eu gosto de batata!',.25],['🧑‍🏫 PROFESSOR PIXEL','Atenção, aluno!',.8],['👑 REI DO ARCADE','Ajoelhe-se ao recorde!',.9]]):null;Q={id,l:typeof s=='function'?Array.from({length:8},s):sh(s).slice(0,8),n:0,ok:0,bot:0,boss};ask()}
+          function ask(){const q=Q.l[Q.n];if(!q)return end(Q.id,Q.ok*10,Q.boss?Q.ok>=Q.bot:Q.ok>Q.l.length/2);Q.o=sh(q.slice(1));Q.lock=false;const b=Q.boss;frame(Q.id,(b?`<p>${b[0]}: "${b[1]}"<br>Você ${Q.ok} x ${Q.bot}</p>`:'')+`<h3>${q[0]}</h3><div class="${Q.o.length>4?'g3':'g'}">${Q.o.map((o,i)=>B(o,`ans(${i})`)).join('')}</div>`,`Pergunta ${Q.n+1}/${Q.l.length} · Acertos ${Q.ok}`)}
+          function ans(i){if(Q.lock)return;Q.lock=true;const good=Q.o[i]===Q.l[Q.n][1];good&&Q.ok++;Q.boss&&Math.random()<Q.boss[2]&&Q.bot++;sfx(good?'ok':'err');Q.n++;later(ask,500)}
+          let M;
+          const cv=(h=300)=>`<canvas id="c" width="300" height="${h}"></canvas>`,rect=(x,c,a,b,w,h)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
+          const J={
+          snake(){frame('snake',cv()+`<div class="g3"><i></i>${B('▲','turn(0,-1)')}<i></i>${B('◀','turn(-1,0)')}${B('▼','turn(0,1)')}${B('▶','turn(1,0)')}</div>`,'Coma as frutas. Meta: 10.');const x=$('#c').getContext('2d');let s=[[7,7]],f=[3,3],n=0;M={d:[1,0],c:[1,0]};every(()=>{M.c=M.d;const h=[s[0][0]+M.d[0],s[0][1]+M.d[1]];if(h.some(v=>v<0||v>14)||s.some(p=>p+''==h+''))return end('snake',n*5,n>=10);s.unshift(h);if(h+''==f+''){n++;sfx('coin');do f=[R(15),R(15)];while(s.some(p=>p+''==f+''))}else s.pop();rect(x,'#000',0,0,300,300);rect(x,'#FF36AB',f[0]*20,f[1]*20,18,18);s.forEach(p=>rect(x,'#39FF88',p[0]*20,p[1]*20,18,18))},160)},
+          pong(){frame('pong',cv(360),'Arraste o dedo. Primeiro a 5.');const c=$('#c'),x=c.getContext('2d');let p=120,e=120,a=0,b=0,q=[150,180,3,4];c.ontouchmove=v=>{const r=c.getBoundingClientRect();p=Math.max(0,Math.min(240,(v.touches[0].clientX-r.left)*300/r.width-30))};every(()=>{q[0]+=q[2];q[1]+=q[3];if(q[0]<0||q[0]>292)q[2]*=-1;e+=Math.max(-2.6,Math.min(2.6,q[0]-e-30));for(const[y,px,d]of[[340,p,1],[12,e,-1]])if(q[3]*d>0&&Math.abs(q[1]+4-y)<6&&q[0]>px-8&&q[0]<px+60){q[3]*=-1.04;tone(440)}if(q[1]<0||q[1]>360){q[1]<0?a++:b++;sfx('coin');q=[150,180,3,q[1]<0?4:-4]}if(a>=5||b>=5)return end('pong',a*10,a>b);rect(x,'#000',0,0,300,360);rect(x,'#00F5FF',p,340,60,8);rect(x,'#FF36AB',e,12,60,8);rect(x,'#FFE45E',q[0],q[1],8,8);x.fillText(b+' x '+a,140,180)},16)},
+          velha(){M={b:Array(9).fill('')};vd()},
+          memo(){M={c:sh([...'🍒🍋⭐💎🔔🍀👾🚀'].flatMap?sh(['🍒','🍋','⭐','💎','🔔','🍀','👾','🚀'].flatMap(a=>[a,a])):[]),o:[],f:[],t:0};md()},
+          simon(){M={s:[],i:0,lock:true};frame('simon','<div class="g">'+['🟥','🟦','🟩','🟨'].map((c,i)=>`<button id="s${i}" style="font-size:50px" onclick="sp(${i})">${c}</button>`).join('')+'</div>','Repita a sequência. Meta: 8.');sn()},
+          reflex(){M={t:0};frame('reflex',B('ESPERE...','rf()','click','big'),'Toque quando aparecer JÁ!');later(()=>{M.t=Date.now();$('.big').textContent='JÁ!';sfx('start')},1500+R(3000))},
+          num(){M={n:R(100)+1,k:7};frame('num',`<input id="i" type="number">${B('CHUTAR','gn()','sel')}<h3 id="m"></h3>`,'De 1 a 100, com 7 chances.')},
+          ppt(){M={a:0,b:0};pd('Melhor de 5')}};
+          function turn(x,y){if(x!=-M.c[0]||y!=-M.c[1])M.d=[x,y]}
+          const won=(b,p)=>[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]].some(l=>l.every(i=>b[i]==p));
+          function vd(){frame('velha','<div class="g3">'+M.b.map((v,i)=>B(v||'·',`vp(${i})`,'sel')).join('')+'</div>','Você é o X.')}
+          function vp(i){const b=M.b;if(b[i]||M.over)return;b[i]='X';if(!won(b,'X')){const free=b.map((v,j)=>v?-1:j).filter(j=>j>=0),find=p=>free.find(j=>{b[j]=p;const w=won(b,p);b[j]='';return w});if(free.length)b[find('O')??find('X')??P(free)]='O'}vd();const w=won(b,'X');if(w||won(b,'O')||b.every(v=>v)){M.over=true;later(()=>end('velha',w?30:0,w),700)}}
+          function md(){frame('memo','<div class="g4">'+M.c.map((c,i)=>B(M.o.includes(i)||M.f.includes(i)?c:'?',`mp(${i})`)).join('')+'</div>',`Ache os pares. Jogadas: ${M.t}`)}
+          function mp(i){if(M.o.length>1||M.o.includes(i)||M.f.includes(i))return;M.o.push(i);md();if(M.o.length<2)return;M.t++;later(()=>{const[a,b]=M.o;if(M.c[a]==M.c[b]){M.f.push(a,b);sfx('ok')}M.o=[];M.f.length==16?end('memo',Math.max(10,100-M.t*3),true):md()},600)}
+          function flash(i){const e=$('#s'+i);e.style.background='#fff';tone([262,330,392,523][i],.3);later(()=>e.style.background='',250)}
+          function sn(){M.lock=true;M.i=0;M.s.push(R(4));M.s.forEach((v,j)=>later(()=>flash(v),600+j*500));later(()=>M.lock=false,600+M.s.length*500)}
+          function sp(i){if(M.lock)return;flash(i);if(M.s[M.i]!=i)return end('simon',(M.s.length-1)*10,false);if(++M.i==M.s.length){if(M.i==8)return end('simon',80,true);M.lock=true;later(sn,500)}}
+          function rf(){if(!M.t)return end('reflex',0,false);const ms=Date.now()-M.t;end('reflex',Math.max(0,1000-ms),ms<450)}
+          function gn(){const v=+$('#i').value;if(!v)return;if(v==M.n)return end('num',M.k*10,true);if(!--M.k)return end('num',0,false);$('#m').textContent=(v<M.n?'MAIOR ⬆️':'MENOR ⬇️')+' · restam '+M.k}
+          function pd(m){frame('ppt',`<h3>${m}</h3><div class="g3">${['✊','✋','✌️'].map((h,i)=>B(h,`pp(${i})`,'sel')).join('')}</div>`,`Você ${M.a} x ${M.b} CPU`)}
+          function pp(i){if(M.a>2||M.b>2)return;const c=R(3),r=(i-c+3)%3;if(r==1)M.a++;if(r==2)M.b++;pd('CPU: '+['✊','✋','✌️'][c]);if(M.a>2||M.b>2)later(()=>end('ppt',M.a*10,M.a>2),600)}
+          $('#nav').innerHTML=[['🏠','INÍCIO','home'],['🎮','JOGOS','jogos'],['✨','DESCOBRIR','desc'],['🛒','LOJA','loja'],['👤','PERFIL','perfil']].map(n=>B(n[0]+'<br>'+n[1],`go('${n[2]}')`,'nav')).join('');
+          go('home');
+          </script>
+          EOF
+      - name: Compilar e verificar
+        run: |
+          gradle assembleDebug --no-daemon
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tedio-zero-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
