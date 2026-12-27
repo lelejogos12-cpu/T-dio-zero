@@ -1,4 +1,4 @@
-name: Build LELE'S CRAZY ADVENTURE (Mega Drive)
+name: Lele ROM v2
 
 on:
   workflow_dispatch:
