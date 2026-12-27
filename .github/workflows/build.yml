@@ -1,1310 +1,560 @@
-
-name: Build PAYSTATION 5 APK
+name: Build LELE'S CRAZY ADVENTURE (Mega Drive)
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - ".github/workflows/build.yml"
-
-permissions:
-  contents: read
+    branches: [main, master]
 
 jobs:
-  build:
-    name: Build PAYSTATION 5
+  rom:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 45
     steps:
-      - name: Download repository
-        uses: actions/checkout@v4
-
-      - name: Install Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: Generate Android project
-        shell: bash
+      - name: Baixar e preparar o SGDK 2.11
         run: |
-          set -e
+          git clone --depth 1 --branch v2.11 https://github.com/Stephane-D/SGDK.git sgdk || { echo "::error::Falha ao baixar o SGDK"; exit 1; }
+          docker build -t sgdk sgdk || { echo "::error::Falha ao montar o ambiente SGDK"; exit 1; }
 
-          mkdir -p app/src/main/java/com/paystation5/app
-          mkdir -p app/src/main/res/values
+      - name: Gerar o codigo do jogo
+        run: |
+          mkdir -p game/src
+          cat > game/src/main.c <<'EOF_GAME'
+          #include <genesis.h>
 
-          cat > settings.gradle.kts <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
+          #define WORLD_W 96
+          #define ARENA_X 1216
+          #define NEN 9
+          #define NSH 6
+          #define RGB(c) RGB24_TO_VDPCOLOR(c)
+
+          /* ---------- arte: meia figura 8x16 espelhada (jogador usa 16x16) ---------- */
+          static const char *hero[2] = {
+           "....111111...... ...1777777...... ..177777777..... ..173333331..... ..1331331331.... ..1333333331.... ...13344331..... ....133331...... ..14444444441... .1344466444431.. .1344466444431.. ..144444444441.. ...1555555551... ...1555115551... ..15551..15551.. ..1111....11111.",
+           "....111111...... ...1777777...... ..177777777..... ..173333331..... ..1331331331.... ..1333333331.... ...13344331..... ....133331...... ..14444444441... .1344466444431.. .1344466444431.. ..144444444441.. ...1555555551... ....15555551.... ....1551551..... ....11111111...."
+          };
+          static const char *foe[5] = {
+           ".... .....111 ....1888 ...18888 ...12188 ...18886 ....1866 ..118888 .1988AAE 19988EEE 19988888 .1198888 ...18888 ....1111 .....1C. ....1CC.",
+           "......17 ......17 .....166 ....1666 ...16666 ...11661 ...12166 ...16666 ..166666 ..166111 ..161222 ..166111 ...16666 ....1666 .....111 ....11..",
+           ".1111111 12222222 12222222 12442222 12244222 12222228 12888888 12222222 12242222 12222118 12221212 12221111 12222222 12222222 .1111111 ..19....",
+           "...1.... ....1... .....1.. ......17 .....177 ..1.1747 ...11777 .....1F7 .1111FF7 1...1FF7 ....1FF7 ..111FF7 .1...1F7 1.....17 .......1 ........",
+           ".... .... ....1111 ..11DDDD .1DDDDDD 122.1551 222..155 122.1DD5 .11DDDD5 ..1DDDD5 ..1DDDDD ..1DDDDD ...1DDDD ....1DDD .....111 ........"
+          };
+          static const char *bossArt[5] = {
+           ".....888 ....8888 ...88333 ...83333 ...31113 ...33133 ...33333 ....3888 ..DDDD88 .3DDDDDD 33DD2DDD 3.DDDDDD 5.DDDDDD ..999999 ..99.... .444....",
+           "..1..... ...1.... ....1... .....177 ....1777 .1111111 .1222177 .1212111 .1222177 ..111777 .1..17F7 1..1FFF7 ..1.1FF7 .1...177 1.....11 ........",
+           "..6..6.. ..66.666 ..666466 ..111111 ...33333 ...31133 ...33333 ...37777 .EEE3222 EEEEE222 E3EEEE22 33EEEE22 ..EEEEEE ..EEEEEE ...999.. ..1111..",
+           ".......1 ......16 .....16C ....166C ...1666C ...1221C ..16211C ..16666C .166666C .166111C 1666144C 1666611C 1CCCCCCC 11C1C1C1 .1.1.1.1 ........",
+           "....1111 ....1CC1 .1111CC1 18888888 18222888 18888888 18446888 18844888 18888888 18881111 18812121 18881111 19999999 11111111 .1991... .1111..."
+          };
+          static const char *itemArt[5] = {
+           ".... .... .....111 ...11666 ..16666C ..1662C6 .16626C6 .1662666 .1662666 .1666C66 ..1666CC ..16666C ...11666 .....111 ........ ........",
+           "........ ........ ..111... .14441.. 1424441. 14244441 14444444 14444444 .1444444 ..144444 ...14444 ....1444 .....144 ......14 .......1 ........",
+           "........ ........ ........ ........ ....1111 ..11EE44 .1EEEEEE 1EEEEEEE .1111111 ........ ........ ........ ........ ........ ........ ........",
+           "........ ........ .....111 ....1CCC ...1CC77 ...1C777 ...1C777 ...1C777 ...1CCCC ...1CCCC ...11111 ........ ........ ........ ........ ........",
+           "........ ......22 ....22DD ...2DD.. ..2D.... .2D..... .2D..... .2D..... .2D..... ..2D.... ...2DD.. ....22DD ......22 ........ ........ ........"
+          };
+
+          /* ---------- tiles de cenario ---------- */
+          static const u32 terrain[7][8] = {
+           {0x22222222,0x21222122,0x11111111,0x44434443,0x43444344,0x33333333,0x44434443,0x43444344},
+           {0x44443444,0x44443444,0x33333333,0x34444444,0x34444444,0x33333333,0x44443444,0x44443444},
+           {0x66666666,0x65555556,0x65655656,0x65555556,0x66666666,0x00700700,0x00700700,0x00000000},
+           {0x11111111,0x16666661,0x16111161,0x16166161,0x16166161,0x16111161,0x16666661,0x11111111},
+           {0x11111111,0x11111111,0x12211221,0x12211221,0x11111111,0x12211331,0x12211331,0x11111111},
+           {0x00000000,0x00040000,0x00444000,0x00040000,0x00000000,0x00000000,0x00000000,0x00000000},
+           {0x11111111,0x11111111,0x11111111,0x11111111,0x11111111,0x11111111,0x11111111,0x11111111}
+          };
+          static const u16 sprPal[16] = {0,RGB(0x000000),RGB(0xFFFFFF),RGB(0xFFB680),RGB(0xE02020),RGB(0x2048C0),RGB(0xFFE000),RGB(0x904820),
+           RGB(0xB0B0B0),RGB(0x606060),RGB(0x20C040),RGB(0xFF80B0),RGB(0xFF8000),RGB(0x80D0FF),RGB(0x8040C0),RGB(0x800000)};
+          /* por fase: ceu, grama claro, grama escuro, terra escura, terra clara, plataforma, borda, fundo1, fundo2 */
+          static const u32 theme[5][9] = {
+           {0x60A0E0,0x60E040,0x208020,0x602000,0xA06020,0xE0A040,0x804000,0x4060A0,0xFFE080},
+           {0x400020,0xE0E0E0,0x808080,0x600000,0xC02020,0x40C0E0,0x206080,0x802040,0xFFC040},
+           {0x002020,0x80A080,0x406040,0x202020,0x606060,0x80E040,0x408000,0x204040,0x60C060},
+           {0x200040,0xFFE080,0xE0A040,0x804000,0xE08020,0xFF60C0,0x802060,0x602080,0x40E0E0},
+           {0x000020,0xC0C0C0,0x808080,0x202040,0x606080,0xE04020,0x801000,0x303050,0xFF8000}
+          };
+          static const char *levelName[5]={"BAIRRO DO CAOS","SUPERMERCADO DO INFERNO","ESGOTO DOS POMBOS","DIMENSAO DO PASTEL","CASTELO DA TORRADEIRA"};
+          static const char *bossName[5]={"O VEIO DO CHINELO","A BARATA DE OCULOS","O REI DO SUPERMERCADO","O PASTEL INTERDIMENSIONAL","A TORRADEIRA SUPREMA"};
+
+          #define T_TERR TILE_USER_INDEX
+          #define T_HERO (T_TERR+7)
+          #define T_FOE  (T_HERO+8)
+          #define T_ITEM (T_FOE+40)
+          #define T_BOSS (T_ITEM+20)
+
+          typedef struct { s16 x,y,vx,vy,home; u8 type,hp,on,t; } Ent;
+          typedef struct { s16 x,y,vx,vy; u8 on,grav,img; } Shot;
+
+          static Ent en[NEN], boss;
+          static Shot sh[NSH];
+          static u8 taken[WORLD_W];
+          static u16 joy, prevJoy, lives, hp, coins, specials, frame, nspr;
+          static u32 score;
+          static s16 cam, left;
+          static u8 level;
+
+          /* ---------- som PSG ---------- */
+          static const u16 tunes[8][16] = {
+           {523,659,784,659,880,784,659,0,587,698,880,698,988,880,784,0},
+           {392,392,523,0,440,392,330,0,349,349,440,0,523,494,392,0},
+           {330,415,494,415,523,494,415,330,349,440,523,440,587,523,440,0},
+           {220,0,262,247,220,0,208,0,220,262,330,311,294,0,247,0},
+           {659,622,659,494,587,523,440,0,262,330,440,494,330,415,494,523},
+           {294,349,440,587,554,440,349,0,330,392,494,659,622,494,392,0},
+           {440,440,523,440,587,440,622,587,440,440,523,440,698,659,587,523},
+           {523,523,523,659,784,0,659,784,1047,0,988,880,784,880,1047,0}
+          };
+          static u8 song, step, tick, sfxT, noiseT;
+          static u16 sfxF; static s16 sfxD;
+
+          static void musicStart(u8 s){ song=s; step=0; tick=0; }
+          static void silence(void){ u8 i; for(i=0;i<4;i++) PSG_setEnvelope(i,15); sfxT=noiseT=0; }
+          static void sfx(u16 f, s16 d, u8 len){ sfxF=f; sfxD=d; sfxT=len; }
+          static void boom(void){ PSG_setNoise(PSG_NOISE_TYPE_WHITE,PSG_NOISE_FREQ_CLOCK4); noiseT=12; }
+
+          static void sound(void){
+            u8 speed = (song==6)?6:9;
+            if(tick==0){
+              u16 n=tunes[song][step];
+              if(n){ PSG_setFrequency(0,n); PSG_setEnvelope(0,5); } else PSG_setEnvelope(0,15);
+              n=tunes[song][step&12];
+              if(n && !(step&1)){ PSG_setFrequency(1,n>>1); PSG_setEnvelope(1,8); }
+              step=(step+1)&15;
+            }
+            if(tick==speed-3){ PSG_setEnvelope(1,15); PSG_setEnvelope(0,9); }
+            if(++tick>=speed) tick=0;
+            if(sfxT){ PSG_setFrequency(2,sfxF); PSG_setEnvelope(2,2); sfxF+=sfxD; if(!--sfxT) PSG_setEnvelope(2,15); }
+            if(noiseT){ PSG_setEnvelope(3,15-noiseT); if(!--noiseT) PSG_setEnvelope(3,15); }
           }
 
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
+          /* ---------- base ---------- */
+          static void vsync(void){ frame++; sound(); SYS_doVBlankProcess(); }
+          static u16 pressed(void){ prevJoy=joy; joy=JOY_readJoypad(JOY_1); return joy&~prevJoy; }
+          static void center(const char *s, u16 y){ VDP_drawText(s,(40-strlen(s))/2,y); }
+
+          static void makeTiles(const char *art, u16 index, u8 full, u8 scale, u8 walk){
+            u8 px[16][16]; u32 tile[8]; u16 r,c,tx,ty,cells=2*scale;
+            memset(px,0,sizeof(px));
+            for(r=0;r<16;r++){
+              c=0;
+              while(*art && *art!=' '){
+                char k=*art++; u8 v=0;
+                if(k>='0'&&k<='9') v=k-'0'; else if(k>='A'&&k<='F') v=k-'A'+10;
+                if(c<(full?16:8)){ px[r][c]=v; if(!full) px[r][15-c]=v; }
+                c++;
               }
+              if(*art==' ') art++;
+            }
+            if(walk) for(r=13;r<16;r++) for(c=0;c<8;c++) px[r][c]=px[r][15-c]=(c<7)?px[r][c+1]:0;
+            for(tx=0;tx<cells;tx++) for(ty=0;ty<cells;ty++){
+              for(r=0;r<8;r++){
+                u32 line=0;
+                for(c=0;c<8;c++) line=(line<<4)|px[(ty*8+r)/scale][(tx*8+c)/scale];
+                tile[r]=line;
+              }
+              VDP_loadTileData(tile,index+tx*cells+ty,1,CPU);
+            }
           }
 
-          rootProject.name = "PAYSTATION5"
-          include(":app")
-          EOF
-
-          cat > build.gradle.kts <<'EOF'
-          plugins {
-              id("com.android.application") version "8.7.3" apply false
-              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
-          }
-          EOF
-
-          cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
-          android.nonTransitiveRClass=true
-          EOF
-
-          cat > app/build.gradle.kts <<'EOF'
-          plugins {
-              id("com.android.application")
-              id("org.jetbrains.kotlin.android")
-              id("org.jetbrains.kotlin.plugin.compose")
+          static void loadArt(void){
+            u8 i,f;
+            VDP_loadTileData(terrain[0],T_TERR,7,CPU);
+            for(f=0;f<2;f++) makeTiles(hero[f],T_HERO+f*4,1,1,0);
+            for(i=0;i<5;i++){
+              makeTiles(foe[i],T_FOE+i*8,0,1,0);
+              makeTiles(foe[i],T_FOE+i*8+4,0,1,1);
+              makeTiles(itemArt[i],T_ITEM+i*4,0,1,0);
+              makeTiles(bossArt[i],T_BOSS+i*16,0,2,0);
+            }
           }
 
-          android {
-              namespace = "com.paystation5.app"
-              compileSdk = 35
-
-              defaultConfig {
-                  applicationId = "com.paystation5.app"
-                  minSdk = 26
-                  targetSdk = 35
-                  versionCode = 1
-                  versionName = "1.0"
-              }
-
-              buildFeatures {
-                  compose = true
-              }
-
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+          static void spr(s16 x, s16 y, u8 size, u16 tile, u8 flip){
+            if(nspr>=60 || x<-31 || x>319 || y<-31 || y>223) return;
+            VDP_setSpriteFull(nspr,x,y,size,TILE_ATTR_FULL(PAL1,1,0,flip,tile),nspr+1);
+            nspr++;
+          }
+          static void flush(void){
+            if(!nspr){ VDP_setSpriteFull(0,0,-32,SPRITE_SIZE(1,1),0,0); nspr=1; }
+            VDP_setSpriteLink(nspr-1,0);
+            VDP_updateSprites(nspr,DMA_QUEUE);
+            nspr=0;
           }
 
-          dependencies {
-              implementation(platform("androidx.compose:compose-bom:2024.12.01"))
-
-              implementation("androidx.core:core-ktx:1.15.0")
-              implementation("androidx.activity:activity-compose:1.10.0")
-              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-
-              implementation("androidx.compose.ui:ui")
-              implementation("androidx.compose.ui:ui-graphics")
-              implementation("androidx.compose.ui:ui-tooling-preview")
-              implementation("androidx.compose.material3:material3")
-              implementation("androidx.compose.material:material-icons-extended")
-
-              implementation("io.coil-kt:coil-compose:2.7.0")
-
-              debugImplementation("androidx.compose.ui:ui-tooling")
-          }
-          EOF
-
-          cat > app/src/main/res/values/styles.xml <<'EOF'
-          <resources>
-              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-                  <item name="android:fontFamily">sans</item>
-                  <item name="android:statusBarColor">#080D1A</item>
-                  <item name="android:navigationBarColor">#080D1A</item>
-                  <item name="android:windowLightStatusBar">false</item>
-              </style>
-          </resources>
-          EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
-
-              <application
-                  android:allowBackup="true"
-                  android:label="PAYSTATION 5"
-                  android:theme="@style/AppTheme"
-                  android:supportsRtl="true">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          cat > app/src/main/java/com/paystation5/app/MainActivity.kt <<'EOF'
-          package com.paystation5.app
-
-          import android.content.Context
-          import android.content.Intent
-          import android.net.Uri
-          import android.os.Bundle
-          import android.widget.Toast
-          import androidx.activity.ComponentActivity
-          import androidx.activity.compose.rememberLauncherForActivityResult
-          import androidx.activity.compose.setContent
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.compose.animation.animateContentSize
-          import androidx.compose.animation.core.animateFloatAsState
-          import androidx.compose.foundation.*
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.foundation.lazy.LazyColumn
-          import androidx.compose.foundation.lazy.items
-          import androidx.compose.foundation.shape.CircleShape
-          import androidx.compose.foundation.shape.RoundedCornerShape
-          import androidx.compose.material.icons.Icons
-          import androidx.compose.material.icons.filled.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Alignment
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.draw.*
-          import androidx.compose.ui.graphics.*
-          import androidx.compose.ui.layout.ContentScale
-          import androidx.compose.ui.platform.LocalContext
-          import androidx.compose.ui.text.font.FontWeight
-          import androidx.compose.ui.text.style.TextOverflow
-          import androidx.compose.ui.unit.*
-          import coil.compose.AsyncImage
-          import org.json.JSONArray
-          import org.json.JSONObject
-
-          private val BG = Color(0xFF080D1A)
-          private val PANEL = Color(0xFF151F35)
-          private val BLUE = Color(0xFF4DA6FF)
-          private val WHITE = Color(0xFFF5F7FF)
-          private val MUTED = Color(0xFF9BAAC3)
-
-          data class Game(
-              val id: Long,
-              val name: String,
-              val description: String,
-              val cover: String,
-              val background: String,
-              val packageName: String,
-              val favorite: Boolean
-          )
-
-          class MainActivity : ComponentActivity() {
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  window.statusBarColor = android.graphics.Color.rgb(8,13,26)
-                  window.navigationBarColor = android.graphics.Color.rgb(8,13,26)
-
-                  setContent {
-                      Paystation()
-                  }
-              }
+          static void screenReset(u32 sky){
+            VDP_setWindowVPos(FALSE,0); VDP_setTextPlane(BG_A);
+            VDP_clearPlane(BG_A,TRUE); VDP_clearPlane(BG_B,TRUE); VDP_clearPlane(WINDOW,TRUE);
+            VDP_setHorizontalScroll(BG_A,0); VDP_setHorizontalScroll(BG_B,0);
+            PAL_setColor(0,RGB(sky)); PAL_setColor(15,RGB(0xFFFFFF));
+            nspr=0; flush();
           }
 
-          private fun loadGames(context: Context): List<Game> {
-              val raw = context.getSharedPreferences("ps5", 0)
-                  .getString("games", "[]") ?: "[]"
+          /* ---------- mapa: 0 vazio,1 topo,2 terra,3 plataforma,4 bloco,5 moeda,6 coracao ---------- */
+          static u8 cell(s16 bx, s16 by){
+            s16 seg,m,py;
+            if(bx<0||bx>=WORLD_W) return 4;
+            if(by<0||by>13) return 0;
+            seg=bx/12; m=bx%12; py=9-((seg+level)%2);
+            if(by>=12){
+              if(bx<76 && seg>0 && m>=9 && m<11+(level>2)) return 0;
+              return by==12?1:2;
+            }
+            if(bx>=76) return 0;
+            if(by==py && m>=3 && m<=6) return 3;
+            if(by==11 && m==7 && (seg&1)) return 4;
+            if(by==py-1 && m>=3 && m<=6){
+              if(taken[bx]) return 0;
+              return (seg==3&&m==4)?6:5;
+            }
+            return 0;
+          }
+          static u8 solid(s16 x, s16 y){ u8 c=cell(x>>4,y>>4); return c==1||c==2||c==4; }
 
-              return try {
-                  val array = JSONArray(raw)
+          static void drawBlock(s16 bx, s16 by){
+            u8 c=cell(bx,by), i; u16 tx=(bx*2)&63;
+            for(i=0;i<4;i++){
+              u16 a=0;
+              if(c>=1&&c<=4) a=TILE_ATTR_FULL(PAL2,0,0,0,T_TERR+c-1);
+              else if(c>=5) a=TILE_ATTR_FULL(PAL1,0,0,0,T_ITEM+(c==5?0:4)+(i&1)*2+(i>>1));
+              VDP_setTileMapXY(BG_A,a,tx+(i&1),by*2+(i>>1));
+            }
+          }
+          static void drawColumn(s16 bx){ s16 y; for(y=0;y<14;y++) drawBlock(bx,y); }
 
-                  (0 until array.length()).map { i ->
-                      val o = array.getJSONObject(i)
-
-                      Game(
-                          o.optLong("id"),
-                          o.optString("name"),
-                          o.optString("description"),
-                          o.optString("cover"),
-                          o.optString("background"),
-                          o.optString("packageName"),
-                          o.optBoolean("favorite")
-                      )
-                  }
-              } catch (_: Exception) {
-                  emptyList()
-              }
+          static void drawBackground(void){
+            u16 x,y;
+            for(x=0;x<64;x++){
+              u16 h=5+(((x>>2)*7+level*3)%8);
+              for(y=28-h;y<28;y++) if(x&3)
+                VDP_setTileMapXY(BG_B,TILE_ATTR_FULL(PAL3,0,0,0,T_TERR+((x&1)&&(y&1)?4:6)),x,y);
+              VDP_setTileMapXY(BG_B,TILE_ATTR_FULL(PAL3,0,0,0,T_TERR+5),x,3+((x*13)%9));
+            }
           }
 
-          private fun saveGames(context: Context, games: List<Game>) {
-              val array = JSONArray()
-
-              games.forEach { g ->
-                  array.put(JSONObject().apply {
-                      put("id", g.id)
-                      put("name", g.name)
-                      put("description", g.description)
-                      put("cover", g.cover)
-                      put("background", g.background)
-                      put("packageName", g.packageName)
-                      put("favorite", g.favorite)
-                  })
-              }
-
-              context.getSharedPreferences("ps5", 0)
-                  .edit()
-                  .putString("games", array.toString())
-                  .apply()
+          static void loadTheme(void){
+            const u32 *t=theme[level]; u8 i;
+            for(i=1;i<7;i++) PAL_setColor(32+i,RGB(t[i]));
+            PAL_setColor(39,RGB(0x402000));
+            PAL_setColor(49,RGB(t[7])); PAL_setColor(50,RGB(t[8])); PAL_setColor(51,RGB(0x101010)); PAL_setColor(52,RGB(t[8]));
           }
 
-          @Composable
-          fun Paystation() {
-              val context = LocalContext.current
-
-              var games by remember {
-                  mutableStateOf(loadGames(context))
-              }
-
-              var selectedId by remember {
-                  mutableLongStateOf(games.firstOrNull()?.id ?: -1L)
-              }
-
-              var page by remember { mutableStateOf("home") }
-              var addDialog by remember { mutableStateOf(false) }
-              var settingsDialog by remember { mutableStateOf(false) }
-
-              var username by remember {
-                  mutableStateOf(
-                      context.getSharedPreferences("ps5", 0)
-                          .getString("username", "Player") ?: "Player"
-                  )
-              }
-
-              var sounds by remember {
-                  mutableStateOf(
-                      context.getSharedPreferences("ps5", 0)
-                          .getBoolean("sounds", true)
-                  )
-              }
-
-              val selected = games.firstOrNull { it.id == selectedId }
-
-              fun updateGames(list: List<Game>) {
-                  games = list
-                  saveGames(context, list)
-
-                  if (list.none { it.id == selectedId }) {
-                      selectedId = list.firstOrNull()?.id ?: -1L
-                  }
-              }
-
-              MaterialTheme(
-                  colorScheme = darkColorScheme(
-                      primary = BLUE,
-                      background = BG,
-                      surface = PANEL,
-                      onPrimary = BG,
-                      onBackground = WHITE,
-                      onSurface = WHITE
-                  )
-              ) {
-                  Box(Modifier.fillMaxSize().background(BG)) {
-
-                      if (selected?.background?.isNotBlank() == true) {
-                          AsyncImage(
-                              model = selected.background,
-                              contentDescription = null,
-                              modifier = Modifier.fillMaxSize().alpha(0.18f),
-                              contentScale = ContentScale.Crop
-                          )
-                      }
-
-                      Box(
-                          Modifier.fillMaxSize().background(
-                              Brush.verticalGradient(
-                                  listOf(
-                                      Color(0xBB080D1A),
-                                      BG,
-                                      BG
-                                  )
-                              )
-                          )
-                      )
-
-                      Column(
-                          Modifier.fillMaxSize().statusBarsPadding()
-                      ) {
-                          Header(
-                              username,
-                              onProfile = { page = "profile" },
-                              onSettings = { settingsDialog = true }
-                          )
-
-                          when (page) {
-                              "home" -> HomePage(
-                                  games,
-                                  selectedId,
-                                  { selectedId = it },
-                                  { page = "detail" },
-                                  { addDialog = true },
-                                  { page = "library" }
-                              )
-
-                              "library" -> LibraryPage(
-                                  games,
-                                  { selectedId = it; page = "detail" },
-                                  { addDialog = true },
-                                  { id ->
-                                      updateGames(games.filterNot { it.id == id })
-                                  }
-                              )
-
-                              "detail" -> {
-                                  if (selected != null) {
-                                      DetailPage(
-                                          selected,
-                                          onBack = { page = "home" },
-                                          onLaunch = {
-                                              launchGame(context, selected.packageName)
-                                          },
-                                          onFavorite = {
-                                              updateGames(
-                                                  games.map {
-                                                      if (it.id == selected.id)
-                                                          it.copy(favorite = !it.favorite)
-                                                      else it
-                                                  }
-                                              )
-                                          },
-                                          onDelete = {
-                                              updateGames(
-                                                  games.filterNot { it.id == selected.id }
-                                              )
-                                              page = "home"
-                                          }
-                                      )
-                                  }
-                              }
-
-                              "profile" -> ProfilePage(
-                                  username,
-                                  games,
-                                  onBack = { page = "home" },
-                                  onSave = {
-                                      username = it
-                                      context.getSharedPreferences("ps5", 0)
-                                          .edit()
-                                          .putString("username", it)
-                                          .apply()
-                                  }
-                              )
-                          }
-
-                          Spacer(Modifier.weight(1f))
-
-                          BottomBar(
-                              page,
-                              { page = "home" },
-                              { page = "library" },
-                              { page = "profile" },
-                              { settingsDialog = true }
-                          )
-                      }
-                  }
-              }
-
-              if (addDialog) {
-                  AddGameDialog(
-                      onDismiss = { addDialog = false },
-                      onSave = { name, description, cover, background, packageName ->
-                          val game = Game(
-                              System.currentTimeMillis(),
-                              name,
-                              description,
-                              cover,
-                              background,
-                              packageName,
-                              false
-                          )
-
-                          updateGames(games + game)
-                          selectedId = game.id
-                          addDialog = false
-                      }
-                  )
-              }
-
-              if (settingsDialog) {
-                  AlertDialog(
-                      onDismissRequest = { settingsDialog = false },
-                      containerColor = PANEL,
-                      title = {
-                          Text("Configurações", color = WHITE)
-                      },
-                      text = {
-                          Column {
-                              Row(
-                                  Modifier.fillMaxWidth(),
-                                  verticalAlignment = Alignment.CenterVertically,
-                                  horizontalArrangement = Arrangement.SpaceBetween
-                              ) {
-                                  Text("Sons da interface", color = WHITE)
-                                  Switch(
-                                      checked = sounds,
-                                      onCheckedChange = {
-                                          sounds = it
-                                          context.getSharedPreferences("ps5", 0)
-                                              .edit().putBoolean("sounds", it).apply()
-                                      }
-                                  )
-                              }
-
-                              Spacer(Modifier.height(15.dp))
-
-                              Text(
-                                  "PAYSTATION 5 — Projeto independente.",
-                                  color = MUTED,
-                                  fontSize = 12.sp
-                              )
-
-                              Spacer(Modifier.height(8.dp))
-
-                              Text(
-                                  "PlayStation e PS5 são marcas da Sony Interactive Entertainment. Este aplicativo não é oficial nem afiliado à Sony.",
-                                  color = MUTED,
-                                  fontSize = 11.sp
-                              )
-                          }
-                      },
-                      confirmButton = {
-                          TextButton(onClick = { settingsDialog = false }) {
-                              Text("Fechar", color = BLUE)
-                          }
-                      }
-                  )
-              }
+          static void hud(void){
+            char b[41], n[12];
+            sprintf(b,"VIDAS %d  HP %d  MOEDAS %d  GRITO %d ",lives,hp,coins,specials);
+            VDP_drawText(b,1,0);
+            intToStr(score,n,6); VDP_drawText("PONTOS",1,1); VDP_drawText(n,8,1);
+            VDP_drawText("FASE",32,1); intToStr(level+1,n,1); VDP_drawText(n,37,1);
           }
 
-          @Composable
-          private fun Header(
-              username: String,
-              onProfile: () -> Unit,
-              onSettings: () -> Unit
-          ) {
-              Row(
-                  Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically
-              ) {
-                  Column(Modifier.weight(1f)) {
-                      Text(
-                          "PAYSTATION",
-                          color = WHITE,
-                          fontSize = 12.sp,
-                          letterSpacing = 4.sp,
-                          fontWeight = FontWeight.Bold
-                      )
-
-                      Text(
-                          "5",
-                          color = BLUE,
-                          fontSize = 30.sp,
-                          fontWeight = FontWeight.ExtraBold
-                      )
-                  }
-
-                  Text(
-                      "GAMES",
-                      color = MUTED,
-                      fontSize = 11.sp,
-                      letterSpacing = 2.sp
-                  )
-
-                  Spacer(Modifier.width(12.dp))
-
-                  Box(
-                      Modifier.size(38.dp)
-                          .clip(CircleShape)
-                          .background(PANEL)
-                          .clickable { onProfile() },
-                      contentAlignment = Alignment.Center
-                  ) {
-                      Text(username.take(1).uppercase(), color = WHITE)
-                  }
-
-                  IconButton(onClick = onSettings) {
-                      Icon(Icons.Default.Settings, null, tint = WHITE)
-                  }
-              }
+          /* ---------- entidades ---------- */
+          static void spawn(void){
+            u8 i;
+            for(i=0;i<NEN;i++){
+              Ent *e=&en[i];
+              e->type=(level+i%3)%5; e->x=240+i*105; e->y=176;
+              if(e->type!=0&&e->type!=4) while(!solid(e->x+8,192)||solid(e->x+8,180)) e->x+=16;
+              if(e->type==0) e->y=120;
+              if(e->type==4) e->y=140;
+              e->home=e->x; e->vx=-1; e->vy=0; e->t=i*17; e->on=1;
+              e->hp=(e->type==2)?2:1;
+            }
+            memset(sh,0,sizeof(sh));
+            boss.on=0;
           }
 
-          @Composable
-          private fun HomePage(
-              games: List<Game>,
-              selectedId: Long,
-              onSelect: (Long) -> Unit,
-              onDetails: () -> Unit,
-              onAdd: () -> Unit,
-              onLibrary: () -> Unit
-          ) {
-              val selected = games.firstOrNull { it.id == selectedId }
-
-              Column(
-                  Modifier.fillMaxWidth()
-                      .verticalScroll(rememberScrollState())
-                      .padding(top = 16.dp)
-              ) {
-                  Text(
-                      "BEM-VINDO DE VOLTA",
-                      color = MUTED,
-                      fontSize = 11.sp,
-                      letterSpacing = 2.sp,
-                      modifier = Modifier.padding(horizontal = 22.dp)
-                  )
-
-                  Text(
-                      "Sua próxima aventura.",
-                      color = WHITE,
-                      fontSize = 27.sp,
-                      fontWeight = FontWeight.Light,
-                      modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
-                  )
-
-                  Spacer(Modifier.height(22.dp))
-
-                  Text(
-                      "JOGADOS RECENTEMENTE",
-                      color = MUTED,
-                      fontSize = 11.sp,
-                      letterSpacing = 2.sp,
-                      modifier = Modifier.padding(horizontal = 22.dp)
-                  )
-
-                  Spacer(Modifier.height(14.dp))
-
-                  if (games.isEmpty()) {
-                      EmptyLibrary(onAdd)
-                  } else {
-                      Row(
-                          Modifier.fillMaxWidth()
-                              .horizontalScroll(rememberScrollState())
-                              .padding(horizontal = 18.dp),
-                          horizontalArrangement = Arrangement.spacedBy(12.dp)
-                      ) {
-                          games.forEach { game ->
-                              val active = game.id == selectedId
-
-                              val scale by animateFloatAsState(
-                                  if (active) 1f else 0.94f,
-                                  label = "selection"
-                              )
-
-                              Column(
-                                  Modifier.width(142.dp)
-                                      .scale(scale)
-                                      .clickable { onSelect(game.id) }
-                              ) {
-                                  Box(
-                                      Modifier.fillMaxWidth()
-                                          .height(190.dp)
-                                          .clip(RoundedCornerShape(14.dp))
-                                          .border(
-                                              if (active) 2.dp else 1.dp,
-                                              if (active) BLUE else Color.White.copy(alpha = 0.12f),
-                                              RoundedCornerShape(14.dp)
-                                          )
-                                          .background(PANEL)
-                                  ) {
-                                      if (game.cover.isNotBlank()) {
-                                          AsyncImage(
-                                              game.cover,
-                                              game.name,
-                                              Modifier.fillMaxSize(),
-                                              contentScale = ContentScale.Crop
-                                          )
-                                      } else {
-                                          Box(
-                                              Modifier.fillMaxSize().background(
-                                                  Brush.linearGradient(
-                                                      listOf(
-                                                          Color(0xFF244D7C),
-                                                          Color(0xFF11182A)
-                                                      )
-                                                  )
-                                              ),
-                                              contentAlignment = Alignment.Center
-                                          ) {
-                                              Icon(
-                                                  Icons.Default.SportsEsports,
-                                                  null,
-                                                  tint = BLUE,
-                                                  modifier = Modifier.size(48.dp)
-                                              )
-                                          }
-                                      }
-
-                                      if (game.favorite) {
-                                          Icon(
-                                              Icons.Default.Favorite,
-                                              null,
-                                              tint = Color(0xFFFF6688),
-                                              modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                                          )
-                                      }
-                                  }
-
-                                  Text(
-                                      game.name,
-                                      color = WHITE,
-                                      fontSize = 13.sp,
-                                      fontWeight = FontWeight.SemiBold,
-                                      maxLines = 1,
-                                      overflow = TextOverflow.Ellipsis,
-                                      modifier = Modifier.padding(top = 9.dp)
-                                  )
-                              }
-                          }
-
-                          Column(
-                              Modifier.width(142.dp)
-                                  .height(190.dp)
-                                  .clip(RoundedCornerShape(14.dp))
-                                  .background(PANEL)
-                                  .clickable { onAdd() },
-                              horizontalAlignment = Alignment.CenterHorizontally,
-                              verticalArrangement = Arrangement.Center
-                          ) {
-                              Icon(Icons.Default.Add, null, tint = BLUE, modifier = Modifier.size(38.dp))
-                              Text("Adicionar jogo", color = WHITE, fontSize = 13.sp)
-                          }
-                      }
-                  }
-
-                  Spacer(Modifier.height(28.dp))
-
-                  if (selected != null) {
-                      Text(
-                          "EM DESTAQUE",
-                          color = MUTED,
-                          fontSize = 11.sp,
-                          letterSpacing = 2.sp,
-                          modifier = Modifier.padding(horizontal = 22.dp)
-                      )
-
-                      Spacer(Modifier.height(10.dp))
-
-                      Card(
-                          modifier = Modifier.fillMaxWidth()
-                              .padding(horizontal = 18.dp)
-                              .clickable { onDetails() },
-                          shape = RoundedCornerShape(20.dp),
-                          colors = CardDefaults.cardColors(containerColor = PANEL)
-                      ) {
-                          Row(
-                              Modifier.padding(16.dp),
-                              verticalAlignment = Alignment.CenterVertically
-                          ) {
-                              if (selected.cover.isNotBlank()) {
-                                  AsyncImage(
-                                      selected.cover,
-                                      null,
-                                      Modifier.size(86.dp, 112.dp).clip(RoundedCornerShape(10.dp)),
-                                      contentScale = ContentScale.Crop
-                                  )
-                              } else {
-                                  Box(
-                                      Modifier.size(86.dp, 112.dp)
-                                          .clip(RoundedCornerShape(10.dp))
-                                          .background(Color(0xFF244D7C)),
-                                      contentAlignment = Alignment.Center
-                                  ) {
-                                      Icon(Icons.Default.SportsEsports, null, tint = WHITE)
-                                  }
-                              }
-
-                              Spacer(Modifier.width(15.dp))
-
-                              Column(Modifier.weight(1f)) {
-                                  Text(selected.name, color = WHITE, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-
-                                  Text(
-                                      selected.description.ifBlank { "Sua próxima aventura começa aqui." },
-                                      color = MUTED,
-                                      fontSize = 12.sp,
-                                      maxLines = 3
-                                  )
-
-                                  Spacer(Modifier.height(12.dp))
-
-                                  Button(
-                                      onClick = onDetails,
-                                      colors = ButtonDefaults.buttonColors(containerColor = BLUE)
-                                  ) {
-                                      Text("VER JOGO", color = BG, fontWeight = FontWeight.Bold)
-                                  }
-                              }
-                          }
-                      }
-                  }
-
-                  Spacer(Modifier.height(24.dp))
-
-                  Row(
-                      Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-                      verticalAlignment = Alignment.CenterVertically
-                  ) {
-                      Column(Modifier.weight(1f)) {
-                          Text("SUA COLEÇÃO", color = WHITE, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                          Text("${games.size} jogos na biblioteca", color = MUTED, fontSize = 12.sp)
-                      }
-
-                      TextButton(onClick = onLibrary) {
-                          Text("VER TUDO", color = BLUE)
-                      }
-                  }
-
-                  Spacer(Modifier.height(20.dp))
-              }
+          static void shoot(s16 x, s16 y, s16 vx, s16 vy, u8 grav, u8 img){
+            u8 i;
+            for(i=0;i<NSH;i++) if(!sh[i].on){
+              sh[i].x=x; sh[i].y=y; sh[i].vx=vx; sh[i].vy=vy; sh[i].grav=grav; sh[i].img=img; sh[i].on=1;
+              sfx(300,40,6); return;
+            }
           }
 
-          @Composable
-          private fun EmptyLibrary(onAdd: () -> Unit) {
-              Column(
-                  Modifier.fillMaxWidth()
-                      .padding(horizontal = 20.dp)
-                      .clip(RoundedCornerShape(18.dp))
-                      .background(PANEL)
-                      .padding(26.dp),
-                  horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                  Icon(Icons.Default.LibraryAdd, null, tint = BLUE, modifier = Modifier.size(48.dp))
-
-                  Spacer(Modifier.height(12.dp))
-
-                  Text("Sua biblioteca está vazia", color = WHITE, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-
-                  Text("Adicione capas e crie sua coleção pessoal.", color = MUTED, fontSize = 13.sp)
-
-                  Spacer(Modifier.height(16.dp))
-
-                  Button(
-                      onClick = onAdd,
-                      colors = ButtonDefaults.buttonColors(containerColor = BLUE)
-                  ) {
-                      Text("ADICIONAR JOGO", color = BG)
-                  }
+          static void updateEnemy(Ent *e, s16 px){
+            s16 d=px-e->x;
+            if(abs(d)>240) return;
+            e->t++;
+            switch(e->type){
+              case 0: e->x+=e->vx; e->y+=(e->t&32)?1:-1; if(abs(e->x-e->home)>90) e->vx=(e->x>e->home)?-1:1; break;
+              case 4: if(e->t&1) e->x+=(d>0)?1:-1; e->y+=(e->t&16)?1:-1; break;
+              default: {
+                s16 sp=1;
+                if(e->type==3) sp=2;
+                if(e->type==2){ if(abs(d)<64) e->vx=(d>0)?1:-1; else if(e->t&1) sp=0; }
+                if(e->type==1){
+                  if(e->y>=176 && (e->t&63)==0) e->vy=-6;
+                  if(e->t&1) e->vy++;
+                  e->y+=e->vy; if(e->y>176){ e->y=176; e->vy=0; }
+                }
+                s16 nx=e->x+e->vx*sp, probe=nx+((e->vx>0)?15:0);
+                if(!solid(probe,193)||solid(probe,180)||abs(nx-e->home)>56) e->vx=(nx>e->home)?-1:1;
+                else e->x=nx;
               }
+            }
           }
 
-          @Composable
-          private fun LibraryPage(
-              games: List<Game>,
-              onSelect: (Long) -> Unit,
-              onAdd: () -> Unit,
-              onDelete: (Long) -> Unit
-          ) {
-              Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                      Column(Modifier.weight(1f)) {
-                          Text("Biblioteca", color = WHITE, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                          Text("${games.size} jogos adicionados", color = MUTED, fontSize = 12.sp)
-                      }
-
-                      Button(
-                          onClick = onAdd,
-                          colors = ButtonDefaults.buttonColors(containerColor = BLUE)
-                      ) {
-                          Icon(Icons.Default.Add, null, tint = BG)
-                          Text("Adicionar", color = BG)
-                      }
-                  }
-
-                  Spacer(Modifier.height(16.dp))
-
-                  if (games.isEmpty()) {
-                      EmptyLibrary(onAdd)
-                  } else {
-                      LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                          items(games, key = { it.id }) { game ->
-                              Row(
-                                  Modifier.fillMaxWidth()
-                                      .clip(RoundedCornerShape(14.dp))
-                                      .background(PANEL)
-                                      .clickable { onSelect(game.id) }
-                                      .padding(10.dp),
-                                  verticalAlignment = Alignment.CenterVertically
-                              ) {
-                                  if (game.cover.isNotBlank()) {
-                                      AsyncImage(
-                                          game.cover,
-                                          null,
-                                          Modifier.size(58.dp, 72.dp).clip(RoundedCornerShape(8.dp)),
-                                          contentScale = ContentScale.Crop
-                                      )
-                                  } else {
-                                      Box(
-                                          Modifier.size(58.dp, 72.dp)
-                                              .clip(RoundedCornerShape(8.dp))
-                                              .background(Color(0xFF244D7C)),
-                                          contentAlignment = Alignment.Center
-                                      ) {
-                                          Icon(Icons.Default.SportsEsports, null, tint = WHITE)
-                                      }
-                                  }
-
-                                  Spacer(Modifier.width(12.dp))
-
-                                  Column(Modifier.weight(1f)) {
-                                      Text(game.name, color = WHITE, fontWeight = FontWeight.Bold)
-                                      Text(
-                                          game.description.ifBlank { "Toque para ver detalhes" },
-                                          color = MUTED,
-                                          fontSize = 11.sp,
-                                          maxLines = 2
-                                      )
-                                  }
-
-                                  IconButton(onClick = { onDelete(game.id) }) {
-                                      Icon(Icons.Default.Delete, null, tint = MUTED)
-                                  }
-                              }
-                          }
-                      }
-                  }
-              }
+          static void bossInit(void){
+            boss.on=1; boss.type=level; boss.hp=8+level*2; boss.x=1456; boss.y=160;
+            boss.vx=-1; boss.vy=0; boss.t=0; musicStart(6);
           }
 
-          @Composable
-          private fun DetailPage(
-              game: Game,
-              onBack: () -> Unit,
-              onLaunch: () -> Unit,
-              onFavorite: () -> Unit,
-              onDelete: () -> Unit
-          ) {
-              Column(
-                  Modifier.fillMaxSize()
-                      .verticalScroll(rememberScrollState())
-                      .padding(horizontal = 20.dp)
-              ) {
-                  TextButton(onClick = onBack) {
-                      Icon(Icons.Default.ArrowBack, null, tint = BLUE)
-                      Text(" VOLTAR", color = BLUE)
-                  }
-
-                  Box(
-                      Modifier.fillMaxWidth()
-                          .height(220.dp)
-                          .clip(RoundedCornerShape(20.dp))
-                          .background(PANEL)
-                  ) {
-                      val art = game.background.ifBlank { game.cover }
-
-                      if (art.isNotBlank()) {
-                          AsyncImage(
-                              art,
-                              null,
-                              Modifier.fillMaxSize(),
-                              contentScale = ContentScale.Crop
-                          )
-                      }
-
-                      Box(
-                          Modifier.fillMaxSize().background(
-                              Brush.verticalGradient(
-                                  listOf(Color.Transparent, BG.copy(alpha = 0.9f))
-                              )
-                          )
-                      )
-
-                      Text(
-                          game.name,
-                          color = WHITE,
-                          fontSize = 25.sp,
-                          fontWeight = FontWeight.ExtraBold,
-                          modifier = Modifier.align(Alignment.BottomStart).padding(18.dp)
-                      )
-                  }
-
-                  Spacer(Modifier.height(18.dp))
-
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                      Text(
-                          game.name,
-                          color = WHITE,
-                          fontSize = 24.sp,
-                          fontWeight = FontWeight.Bold,
-                          modifier = Modifier.weight(1f)
-                      )
-
-                      IconButton(onClick = onFavorite) {
-                          Icon(
-                              if (game.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                              null,
-                              tint = if (game.favorite) Color(0xFFFF6688) else WHITE
-                          )
-                      }
-                  }
-
-                  Text(
-                      game.description.ifBlank { "Adicione uma descrição para este jogo." },
-                      color = MUTED,
-                      fontSize = 14.sp
-                  )
-
-                  Spacer(Modifier.height(20.dp))
-
-                  Button(
-                      onClick = onLaunch,
-                      modifier = Modifier.fillMaxWidth(),
-                      colors = ButtonDefaults.buttonColors(containerColor = BLUE),
-                      shape = RoundedCornerShape(12.dp)
-                  ) {
-                      Text("INICIAR JOGO", color = BG, fontWeight = FontWeight.Bold)
-                  }
-
-                  Spacer(Modifier.height(12.dp))
-
-                  OutlinedButton(
-                      onClick = onDelete,
-                      modifier = Modifier.fillMaxWidth()
-                  ) {
-                      Icon(Icons.Default.Delete, null, tint = MUTED)
-                      Text(" Remover da biblioteca", color = MUTED)
-                  }
-
-                  Spacer(Modifier.height(25.dp))
-
-                  Text("TROFÉUS", color = WHITE, fontWeight = FontWeight.Bold)
-
-                  Text(
-                      "Este simulador não acessa a PlayStation Network. Os troféus podem ser adicionados em uma futura versão.",
-                      color = MUTED,
-                      fontSize = 12.sp
-                  )
-              }
+          static void updateBoss(s16 px){
+            s16 dir=(px>boss.x+8)?1:-1;
+            u8 air=boss.y<160||boss.vy<0, rage=boss.hp<=(8+level*2)/2;
+            boss.t++; if(boss.t>=180) boss.t=0;
+            switch(boss.type){
+              case 0:
+                if(boss.t&1) boss.x+=dir;
+                if(boss.t%60==0) shoot(boss.x+8,boss.y,dir*3,-5,1,1);
+                break;
+              case 1:
+                if(boss.t<120){ boss.x+=boss.vx*3; if(boss.x<ARENA_X+8||boss.x>1496){ boss.vx=-boss.vx; boss.x+=boss.vx*3; } }
+                if(boss.t==140) boss.vy=-9;
+                break;
+              case 2:
+                if(boss.t%90==0){ boss.vy=-11; boss.vx=(px-boss.x)/30; }
+                if(air){
+                  boss.x+=boss.vx;
+                } else if(boss.t%90>50 && boss.t%90<53){ shoot(boss.x,176,-3,0,0,1); shoot(boss.x+16,176,3,0,0,1); boss.t=53+(boss.t/90)*90; }
+                break;
+              case 3:
+                if(boss.t%90==0){ boss.x=ARENA_X+24+(random()%260); boss.y=96+(random()%64); sfx(900,-60,12); }
+                if(boss.t%90==45){ shoot(boss.x+8,boss.y+8,dir*3,0,0,3); shoot(boss.x+8,boss.y+8,dir*2,-2,0,3); shoot(boss.x+8,boss.y+8,dir*2,2,0,3); }
+                break;
+              default:
+                if(boss.t<120||!rage){ if(boss.t&1) boss.x+=dir; } else boss.x+=boss.vx*4;
+                if(boss.t==119) boss.vx=dir;
+                if(boss.t%(rage?30:45)==0) shoot(boss.x+8,boss.y-8,(px-boss.x)/40,-9,1,3);
+            }
+            if(boss.type!=3){
+              if(boss.t&1) boss.vy++;
+              boss.y+=boss.vy; if(boss.y>=160){ boss.y=160; boss.vy=0; }
+            }
+            if(boss.x<ARENA_X) boss.x=ARENA_X;
+            if(boss.x>1504) boss.x=1504;
           }
 
-          @Composable
-          private fun ProfilePage(
-              username: String,
-              games: List<Game>,
-              onBack: () -> Unit,
-              onSave: (String) -> Unit
-          ) {
-              var name by remember(username) { mutableStateOf(username) }
-
-              Column(
-                  Modifier.fillMaxSize()
-                      .verticalScroll(rememberScrollState())
-                      .padding(horizontal = 22.dp)
-              ) {
-                  TextButton(onClick = onBack) {
-                      Icon(Icons.Default.ArrowBack, null, tint = BLUE)
-                      Text(" VOLTAR", color = BLUE)
-                  }
-
-                  Box(
-                      Modifier.size(78.dp)
-                          .clip(CircleShape)
-                          .background(Brush.linearGradient(listOf(BLUE, Color(0xFF765DCE))),
-                          ),
-                      contentAlignment = Alignment.Center
-                  ) {
-                      Text(username.take(1).uppercase(), color = WHITE, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                  }
-
-                  Spacer(Modifier.height(12.dp))
-
-                  Text(username, color = WHITE, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                  Text("Jogador PAYSTATION", color = MUTED)
-
-                  Spacer(Modifier.height(22.dp))
-
-                  Text("EDITAR NOME", color = WHITE, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-
-                  OutlinedTextField(
-                      value = name,
-                      onValueChange = { name = it },
-                      modifier = Modifier.fillMaxWidth(),
-                      singleLine = true,
-                      label = { Text("Nome do jogador") }
-                  )
-
-                  Button(
-                      onClick = { onSave(name.trim().ifBlank { "Player" }) },
-                      modifier = Modifier.padding(top = 8.dp),
-                      colors = ButtonDefaults.buttonColors(containerColor = BLUE)
-                  ) {
-                      Text("Salvar perfil", color = BG)
-                  }
-
-                  Spacer(Modifier.height(25.dp))
-
-                  Text("ESTATÍSTICAS", color = WHITE, fontWeight = FontWeight.Bold)
-
-                  Row(
-                      Modifier.fillMaxWidth().padding(top = 12.dp),
-                      horizontalArrangement = Arrangement.spacedBy(10.dp)
-                  ) {
-                      StatCard("JOGOS", games.size.toString(), Modifier.weight(1f))
-                      StatCard("FAVORITOS", games.count { it.favorite }.toString(), Modifier.weight(1f))
-                  }
-              }
+          static u8 hit(s16 ax,s16 ay,s16 aw,s16 ah,s16 bx,s16 by,s16 bw,s16 bh){
+            return ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by;
           }
 
-          @Composable
-          private fun StatCard(
-              label: String,
-              value: String,
-              modifier: Modifier = Modifier
-          ) {
-              Column(
-                  modifier.clip(RoundedCornerShape(14.dp))
-                      .background(PANEL)
-                      .padding(16.dp)
-              ) {
-                  Text(value, color = WHITE, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                  Text(label, color = MUTED, fontSize = 10.sp, letterSpacing = 1.sp)
-              }
+          static void pauseScreen(void){
+            silence();
+            VDP_setWindowVPos(FALSE,28);
+            center("== PAUSA ==",10); center("A ATAQUE  B PULO  C GRITO",14); center("APERTE START",18);
+            do { SYS_doVBlankProcess(); } while(!(pressed()&BUTTON_START));
+            VDP_clearPlane(WINDOW,TRUE); VDP_setWindowVPos(FALSE,2); hud();
           }
 
-          @Composable
-          private fun BottomBar(
-              page: String,
-              home: () -> Unit,
-              library: () -> Unit,
-              profile: () -> Unit,
-              settings: () -> Unit
-          ) {
-              Row(
-                  Modifier.fillMaxWidth()
-                      .background(Color(0xF20D1526))
-                      .navigationBarsPadding()
-                      .padding(horizontal = 12.dp, vertical = 8.dp),
-                  horizontalArrangement = Arrangement.SpaceAround,
-                  verticalAlignment = Alignment.CenterVertically
-              ) {
-                  NavItem(Icons.Default.Home, "Início", page == "home", home)
-                  NavItem(Icons.Default.LibraryAdd, "Biblioteca", page == "library", library)
-                  NavItem(Icons.Default.Person, "Perfil", page == "profile", profile)
-                  NavItem(Icons.Default.Settings, "Ajustes", false, settings)
+          static u8 playLevel(void){
+            s32 fx,fy; s16 vy,px,py,i,face,inv,atk,run,cool,binv,checkpoint=0;
+            u8 ground,dead;
+            memset(taken,0,sizeof(taken));
+          restart:
+            silence(); screenReset(theme[level][0]); loadTheme(); spawn();
+            fx=(s32)(checkpoint?1232:32)<<4; fy=176<<4; vy=0; hp=3;
+            face=1; inv=60; atk=run=cool=binv=0; ground=1; dead=0;
+            cam=checkpoint?ARENA_X:0; left=cam>>4;
+            VDP_setWindowVPos(FALSE,2); VDP_setTextPlane(WINDOW);
+            for(i=left;i<left+22;i++) drawColumn(i);
+            drawBackground(); hud(); musicStart(level+1);
+            joy=JOY_readJoypad(JOY_1);
+            while(TRUE){
+              u16 p=pressed();
+              if(p&BUTTON_START) pauseScreen();
+              px=fx>>4; py=fy>>4;
+
+              /* movimento */
+              s16 dir=(joy&BUTTON_RIGHT)?1:((joy&BUTTON_LEFT)?-1:0);
+              if(dir){ face=dir; if(run<60) run++; } else run=0;
+              if(dir){
+                s16 nx=(fx+dir*(run>24?48:32))>>4, side=nx+(dir>0?12:3);
+                if(!solid(side,py+2)&&!solid(side,py+15)&&nx>=(boss.on?ARENA_X:0)&&nx<=1520) fx+=dir*(run>24?48:32);
               }
-          }
+              if((p&BUTTON_B)&&ground){ vy=-120; sfx(250,45,10); }
+              if(!(joy&BUTTON_B)&&vy<-48) vy=-48;
+              vy+=6; if(vy>96) vy=96;
+              px=fx>>4;
+              s16 oldFeet=py+16;
+              fy+=vy; py=fy>>4; ground=0;
+              if(vy>0){
+                s16 feet=py+16, top=feet&~15;
+                u8 plat=(cell((px+3)>>4,feet>>4)==3||cell((px+12)>>4,feet>>4)==3)&&oldFeet<=top;
+                if(solid(px+3,feet)||solid(px+12,feet)||plat){ py=top-16; fy=(s32)py<<4; vy=0; ground=1; }
+              } else if(solid(px+3,py)||solid(px+12,py)){ py=((py>>4)+1)<<4; fy=(s32)py<<4; vy=0; }
+              if(py>224) dead=1;
 
-          @Composable
-          private fun NavItem(
-              icon: androidx.compose.ui.graphics.vector.ImageVector,
-              label: String,
-              active: Boolean,
-              onClick: () -> Unit
-          ) {
-              Column(
-                  Modifier.clip(RoundedCornerShape(12.dp))
-                      .clickable { onClick() }
-                      .padding(horizontal = 12.dp, vertical = 6.dp),
-                  horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                  Icon(icon, null, tint = if (active) BLUE else MUTED, modifier = Modifier.size(21.dp))
-                  Text(label, color = if (active) BLUE else MUTED, fontSize = 10.sp)
+              /* itens */
+              s16 bx=(px+8)>>4, by=(py+8)>>4; u8 c=cell(bx,by);
+              if(c==5||c==6){
+                taken[bx]=1; drawBlock(bx,by);
+                if(c==6){ lives++; hp=3; sfx(600,80,16); }
+                else { coins++; score+=50; sfx(1200,60,7); if(coins%10==0) specials++; }
+                hud();
               }
-          }
 
-          @Composable
-          private fun AddGameDialog(
-              onDismiss: () -> Unit,
-              onSave: (String, String, String, String, String) -> Unit
-          ) {
-              var name by remember { mutableStateOf("") }
-              var description by remember { mutableStateOf("") }
-              var packageName by remember { mutableStateOf("") }
-              var cover by remember { mutableStateOf("") }
-              var background by remember { mutableStateOf("") }
+              /* ataque e especial */
+              if(atk) atk--; if(cool) cool--; if(inv) inv--; if(binv) binv--;
+              if((p&BUTTON_A)&&!cool){ atk=12; cool=20; sfx(500,-30,8); }
+              u8 yell=0;
+              if((p&BUTTON_C)&&specials){ specials--; yell=1; boom(); sfx(150,30,30); hud(); }
+              s16 ax=(face>0)?px+12:px-16;
 
-              val context = LocalContext.current
+              for(i=0;i<NEN;i++){
+                Ent *e=&en[i];
+                if(!e->on) continue;
+                updateEnemy(e,px);
+                u8 near=abs(e->x-px)<180;
+                u8 stomp=vy>0 && hit(px+3,py,10,16,e->x+1,e->y,14,16) && py+8<e->y;
+                if((yell&&near)||stomp||(atk==11&&hit(ax,py,20,16,e->x,e->y,16,16))){
+                  if(stomp) vy=-80;
+                  boom(); score+=100;
+                  if(yell||!--e->hp) e->on=0; else e->x+=face*20;
+                  hud();
+                } else if(!inv && hit(px+3,py+2,10,13,e->x+2,e->y+3,12,12)){ hp--; inv=90; sfx(200,-8,20); hud(); }
+              }
 
-              val coverPicker = rememberLauncherForActivityResult(
-                  ActivityResultContracts.OpenDocument()
-              ) { uri: Uri? ->
-                  uri?.let {
-                      try {
-                          context.contentResolver.takePersistableUriPermission(
-                              it,
-                              Intent.FLAG_GRANT_READ_URI_PERMISSION
-                          )
-                      } catch (_: Exception) {}
-
-                      cover = it.toString()
-
-                      if (background.isBlank()) {
-                          background = it.toString()
-                      }
+              /* chefe */
+              if(!boss.on && px>=1232){ checkpoint=1; bossInit(); }
+              if(boss.on){
+                updateBoss(px);
+                u8 touch=hit(px+3,py,10,16,boss.x+4,boss.y+2,24,30);
+                u8 stomp=touch&&vy>0&&py+4<boss.y;
+                if(!binv && (yell||stomp||(atk&&hit(ax,py,20,16,boss.x,boss.y,32,32)))){
+                  u8 dmg=yell?3:1;
+                  binv=30; boom(); score+=200; hud();
+                  if(stomp){ vy=-96; inv=30; }
+                  if(boss.hp<=dmg){
+                    score+=2000; hp=3; sfx(200,50,40);
+                    for(i=0;i<60;i++) vsync();
+                    return 1;
                   }
+                  boss.hp-=dmg;
+                } else if(touch&&!inv&&!binv){ hp--; inv=90; sfx(200,-8,20); hud(); }
               }
 
-              val backgroundPicker = rememberLauncherForActivityResult(
-                  ActivityResultContracts.OpenDocument()
-              ) { uri: Uri? ->
-                  uri?.let {
-                      try {
-                          context.contentResolver.takePersistableUriPermission(
-                              it,
-                              Intent.FLAG_GRANT_READ_URI_PERMISSION
-                          )
-                      } catch (_: Exception) {}
-
-                      background = it.toString()
-                  }
+              for(i=0;i<NSH;i++){
+                Shot *s=&sh[i];
+                if(!s->on) continue;
+                if(s->grav && (frame&1)) s->vy++;
+                s->x+=s->vx; s->y+=s->vy;
+                if(s->y>208||s->y<-64||s->x<ARENA_X-16||s->x>1536) s->on=0;
+                else if(!inv && hit(px+3,py+2,10,13,s->x+3,s->y+3,10,10)){ s->on=0; hp--; inv=90; sfx(200,-8,20); hud(); }
               }
+              if(!hp) dead=1;
 
-              AlertDialog(
-                  onDismissRequest = onDismiss,
-                  containerColor = PANEL,
-                  title = {
-                      Text("Adicionar jogo", color = WHITE, fontWeight = FontWeight.Bold)
-                  },
-                  text = {
-                      Column(
-                          Modifier.fillMaxWidth()
-                              .heightIn(max = 500.dp)
-                              .verticalScroll(rememberScrollState()),
-                          verticalArrangement = Arrangement.spacedBy(10.dp)
-                      ) {
-                          OutlinedTextField(
-                              name,
-                              { name = it },
-                              label = { Text("Nome do jogo") },
-                              singleLine = true,
-                              modifier = Modifier.fillMaxWidth()
-                          )
+              /* camera, rolagem e parallax */
+              if(boss.on){ if(cam<ARENA_X) cam+=4; if(cam>ARENA_X) cam=ARENA_X; }
+              else { cam=px-152; if(cam<0) cam=0; if(cam>ARENA_X) cam=ARENA_X; }
+              while(left<(cam>>4)){ left++; drawColumn(left+21); }
+              while(left>(cam>>4)){ left--; drawColumn(left); }
+              VDP_setHorizontalScroll(BG_A,-cam);
+              VDP_setHorizontalScroll(BG_B,-(cam>>2));
 
-                          OutlinedTextField(
-                              description,
-                              { description = it },
-                              label = { Text("Descrição") },
-                              modifier = Modifier.fillMaxWidth(),
-                              minLines = 2
-                          )
+              /* sprites */
+              if(!(inv&4)) spr(px-cam,py,SPRITE_SIZE(2,2),T_HERO+((dir&&ground&&(frame&8))||!ground?4:0),face<0);
+              if(atk) spr(ax-cam,py,SPRITE_SIZE(2,2),T_ITEM+16,face<0);
+              for(i=0;i<NEN;i++) if(en[i].on)
+                spr(en[i].x-cam,en[i].y-((frame>>3)&1),SPRITE_SIZE(2,2),T_FOE+en[i].type*8+((frame>>3)&1)*4,en[i].vx>0);
+              if(boss.on && !(binv&4)) spr(boss.x-cam,boss.y-((frame>>4)&1)*2,SPRITE_SIZE(4,4),T_BOSS+boss.type*16,0);
+              for(i=0;i<NSH;i++) if(sh[i].on) spr(sh[i].x-cam,sh[i].y,SPRITE_SIZE(2,2),T_ITEM+sh[i].img*4+(sh[i].img==1?4:0),sh[i].vx>0);
+              flush();
+              if(boss.on && !(frame&7)){
+                char b[24]; sprintf(b,"CHEFE %d  ",boss.hp); VDP_drawText(b,29,0);
+              }
+              vsync();
 
-                          OutlinedTextField(
-                              packageName,
-                              { packageName = it },
-                              label = { Text("Pacote Android (opcional)") },
-                              placeholder = { Text("com.exemplo.jogo") },
-                              singleLine = true,
-                              modifier = Modifier.fillMaxWidth()
-                          )
-
-                          OutlinedButton(
-                              onClick = { coverPicker.launch(arrayOf("image/*")) },
-                              modifier = Modifier.fillMaxWidth()
-                          ) {
-                              Text(
-                                  if (cover.isBlank()) "ESCOLHER CAPA" else "CAPA SELECIONADA",
-                                  color = WHITE
-                              )
-                          }
-
-                          OutlinedButton(
-                              onClick = { backgroundPicker.launch(arrayOf("image/*")) },
-                              modifier = Modifier.fillMaxWidth()
-                          ) {
-                              Text(
-                                  if (background.isBlank()) "ESCOLHER FUNDO" else "FUNDO SELECIONADO",
-                                  color = WHITE
-                              )
-                          }
-
-                          Text(
-                              "Informe o pacote Android de um aplicativo instalado para tentar abri-lo pelo botão Iniciar.",
-                              color = MUTED,
-                              fontSize = 11.sp
-                          )
-                      }
-                  },
-                  confirmButton = {
-                      TextButton(
-                          onClick = {
-                              if (name.isNotBlank()) {
-                                  onSave(
-                                      name.trim(),
-                                      description.trim(),
-                                      cover,
-                                      background,
-                                      packageName.trim()
-                                  )
-                              }
-                          }
-                      ) {
-                          Text("ADICIONAR", color = BLUE)
-                      }
-                  },
-                  dismissButton = {
-                      TextButton(onClick = onDismiss) {
-                          Text("Cancelar", color = MUTED)
-                      }
-                  }
-              )
+              if(dead){
+                silence(); sfx(600,-10,50);
+                for(i=0;i<60;i++) vsync();
+                if(!--lives) return 0;
+                goto restart;
+              }
+            }
           }
 
-          private fun launchGame(context: Context, packageName: String) {
-              if (packageName.isBlank()) {
-                  Toast.makeText(
-                      context,
-                      "Edite o jogo e informe o pacote Android.",
-                      Toast.LENGTH_LONG
-                  ).show()
-                  return
-              }
-
-              try {
-                  val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-
-                  if (intent != null) {
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                      context.startActivity(intent)
-                  } else {
-                      Toast.makeText(
-                          context,
-                          "Aplicativo não encontrado ou sem tela de inicialização.",
-                          Toast.LENGTH_LONG
-                      ).show()
-                  }
-              } catch (_: Exception) {
-                  Toast.makeText(
-                      context,
-                      "Não foi possível abrir este aplicativo.",
-                      Toast.LENGTH_LONG
-                  ).show()
-              }
+          /* ---------- telas ---------- */
+          static void card(void){
+            u16 i;
+            silence(); screenReset(0x000000);
+            center("FASE",7); char n[4]; intToStr(level+1,n,1); VDP_drawText(n,23,7);
+            center(levelName[level],10); center("CHEFE:",15); center(bossName[level],17);
+            spr(144,160,SPRITE_SIZE(4,4),T_BOSS+level*16,0); flush();
+            for(i=0;i<150;i++) vsync();
           }
-          EOF
 
-      - name: Compile APK
-        run: gradle --no-daemon assembleDebug
+          static void endScreen(u8 type){ /* 0 titulo, 1 game over, 2 vitoria */
+            u16 i, t=0; char n[12];
+            silence(); screenReset(type==0?0x002060:(type==1?0x200000:0x204000));
+            musicStart(type==1?3:(type==2?7:0));
+            if(type==0){
+              center("L E L E ' S",4); center("C R A Z Y   A D V E N T U R E",6);
+              center("SALVE O MUNDO DA TORRADEIRA",9); center("A ATAQUE  B PULO  C GRITO",24);
+            } else {
+              center(type==1?"GAME OVER":"VITORIA!",6);
+              center(type==1?"O AZAR VENCEU... POR ENQUANTO":"A TORRADEIRA VIROU SUCATA",9);
+              if(type==2) center("LELE FINALMENTE TOMOU CAFE",11);
+              intToStr(score,n,6); center("PONTOS",13); center(n,15);
+            }
+            joy=JOY_readJoypad(JOY_1);
+            while(TRUE){
+              if((pressed()&BUTTON_START) && t>30) break;
+              t++;
+              if((t&31)==0) center("APERTE START",20);
+              if((t&31)==20) VDP_clearText(14,20,12);
+              if(type==0){
+                s16 x=(t*2)%480;
+                spr(x-32,144,SPRITE_SIZE(2,2),T_HERO+((t&8)?4:0),0);
+                for(i=0;i<5;i++) spr(x-72-i*28,144-((t+i*8)&8),SPRITE_SIZE(2,2),T_FOE+i*8,1);
+                spr(144,96+((t>>4)&1)*3,SPRITE_SIZE(4,4),T_BOSS+64,0);
+              } else {
+                spr(152,140,SPRITE_SIZE(2,2),T_HERO,0);
+                if(type==2) for(i=0;i<20;i++) spr((i*53)%310,(t*2+i*37)%224,SPRITE_SIZE(2,2),T_ITEM+((i&3)?0:4),0);
+              }
+              flush(); vsync();
+            }
+            sfx(800,60,15);
+            for(i=0;i<20;i++) vsync();
+          }
 
-      - name: Publish APK
+          int main(bool hard){
+            VDP_setScreenWidth320(); VDP_setScreenHeight224();
+            VDP_setPlaneSize(64,32,TRUE);
+            JOY_init(); silence();
+            PAL_setColors(16,sprPal,16,CPU);
+            loadArt();
+            while(TRUE){
+              endScreen(0);
+              setRandomSeed(frame);
+              lives=3; score=0; coins=0; specials=1;
+              for(level=0;level<5;level++){
+                card();
+                if(!playLevel()) break;
+              }
+              endScreen(level==5?2:1);
+            }
+            return 0;
+          }
+          EOF_GAME
+
+      - name: Compilar a ROM
+        run: |
+          docker run --rm -v "$PWD/game":/src -u "$(id -u):$(id -g)" sgdk || { echo "::error::Falha na compilacao do jogo (veja o log acima)"; exit 1; }
+
+      - name: Validar e empacotar
+        run: |
+          ROM=$(find game/out -name rom.bin | head -n 1)
+          [ -n "$ROM" ] && [ -s "$ROM" ] || { echo "::error::A ROM nao foi criada"; exit 1; }
+          head -c 512 "$ROM" | tail -c 256 | grep -aq "SEGA" || { echo "::error::Cabecalho SEGA ausente na ROM"; exit 1; }
+          mkdir -p dist
+          cp "$ROM" dist/leles_crazy_adventure.bin
+          cp "$ROM" dist/leles_crazy_adventure.md
+          (cd dist && sha256sum leles_crazy_adventure.* > SHA256.txt)
+          ls -l dist
+
+      - name: Publicar a ROM
         uses: actions/upload-artifact@v4
         with:
-          name: PAYSTATION-5-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: LELES-CRAZY-ADVENTURE-ROM
+          path: dist/
           if-no-files-found: error
-          retention-days: 14
