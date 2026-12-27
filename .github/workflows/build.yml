@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Baixar e preparar o SGDK 2.11
+      - name: Baixar o SGDK (imagem Docker pronta)
         run: |
-          git clone --depth 1 --branch v2.11 https://github.com/Stephane-D/SGDK.git sgdk || { echo "::error::Falha ao baixar o SGDK"; exit 1; }
-          docker build -t sgdk sgdk || { echo "::error::Falha ao montar o ambiente SGDK"; exit 1; }
+          docker pull ghcr.io/stephane-d/sgdk:latest || { echo "::error::Falha ao baixar o SGDK"; exit 1; }
+          docker tag ghcr.io/stephane-d/sgdk:latest sgdk
 
       - name: Gerar o codigo do jogo
         run: |
