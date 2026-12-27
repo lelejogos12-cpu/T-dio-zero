@@ -246,6 +246,11 @@ jobs:
             VDP_drawText("FASE",32,1); intToStr(level+1,n,1); VDP_drawText(n,37,1);
           }
 
+          EOF_GAME
+
+      - name: Gerar o codigo do jogo (parte 2)
+        run: |
+          cat >> game/src/main.c <<'EOF_GAME'
           /* ---------- entidades ---------- */
           static void spawn(void){
             u8 i;
