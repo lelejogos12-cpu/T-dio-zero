@@ -538,8 +538,13 @@ jobs:
           EOF_GAME
 
       - name: Compilar a ROM
+        shell: bash
         run: |
-          docker run --rm -v "$PWD/game":/src -u "$(id -u):$(id -g)" sgdk || { echo "::error::Falha na compilacao do jogo (veja o log acima)"; exit 1; }
+          if ! docker run --rm -v "$PWD/game":/src -u "$(id -u):$(id -g)" sgdk 2>&1 | tee build.log; then
+            grep -iE "error|denied|no such|undefined" build.log | head -n 8 | while IFS= read -r linha; do echo "::error::$linha"; done
+            echo "::error::Falha na compilacao do jogo"
+            exit 1
+          fi
 
       - name: Validar e empacotar
         run: |
